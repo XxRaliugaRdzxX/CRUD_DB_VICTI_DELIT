@@ -1,0 +1,61 @@
+name: delitos
+
+services:
+  db:
+    image: mysql:8.0.40
+    container_name: delitos_mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Define MYSQL_ROOT_PASSWORD en .env}
+      DB_USER: ${DB_USER:?Define DB_USER en .env}
+      DB_PASSWORD: ${DB_PASSWORD:?Define DB_PASSWORD en .env}
+      TZ: America/Mexico_City
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./database/01_esquema_y_datos.sql:/docker-entrypoint-initdb.d/01_esquema_y_datos.sql:ro
+      - ./database/02_vistas.sql:/docker-entrypoint-initdb.d/02_vistas.sql:ro
+      - ./database/03_complemento_victimas.sql:/docker-entrypoint-initdb.d/03_complemento_victimas.sql:ro
+      - ./deploy/mysql/04_usuario_app.sh:/docker-entrypoint-initdb.d/04_usuario_app.sh:ro
+      - ./deploy/mysql/my.cnf:/etc/mysql/conf.d/app.cnf:ro
+    ports:
+      - "127.0.0.1:${MYSQL_HOST_PORT:-3307}:3306"
+    healthcheck:
+      test: ["CMD-SHELL", "mysql -u$$DB_USER -p$$DB_PASSWORD -e 'SELECT 1 FROM victimas_delitos_mexico_2026.MES LIMIT 1' >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
+
+  app:
+    build: .
+    image: delitos/app:1.0.0
+    container_name: delitos_app
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DB_HOST: db
+      DB_PORT: 3306
+      PORT: 8080
+      NODE_ENV: production
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${APP_HOST_PORT:-8090}:8080"
+
+  tunnel:
+    image: cloudflare/cloudflared:2026.7.3
+    container_name: delitos_tunnel
+    restart: unless-stopped
+    profiles: ["publicar"]
+    # Mismo usuario dueño del archivo de credenciales (permisos 0400)
+    user: "${CF_UID:-1000}:${CF_GID:-1000}"
+    command: ["tunnel", "--no-autoupdate", "--config", "/etc/cloudflared/config.yml", "run"]
+    volumes:
+      - ./deploy/cloudflared/config.yml:/etc/cloudflared/config.yml:ro
+      - ${CF_CREDENTIALS_FILE:-/dev/null}:/etc/cloudflared/credentials.json:ro
+    depends_on:
+      - app
+
+volumes:
+  mysql_data:

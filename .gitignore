@@ -1,1 +1,12 @@
+# Dependencias y compilados
+node_modules/
+dist/
+
+# Secretos: nunca subir credenciales
+.env
+deploy/cloudflared/*.json
+
+# Varios
+*.log
+.DS_Store
 Proyecto_db_P3.docx

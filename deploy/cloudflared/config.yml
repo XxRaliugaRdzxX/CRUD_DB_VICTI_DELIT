@@ -1,0 +1,9 @@
+# Cloudflare Tunnel propio de este proyecto.
+# El archivo de credenciales (JSON) se monta desde CF_CREDENTIALS_FILE y nunca se sube al repositorio.
+tunnel: b9d9cd52-78a9-4c9a-9695-d139c47ae319
+credentials-file: /etc/cloudflared/credentials.json
+
+ingress:
+  - hostname: delitos.cardenal-shekers.online
+    service: http://app:8080
+  - service: http_status:404
